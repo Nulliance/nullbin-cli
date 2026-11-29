@@ -12,6 +12,7 @@ import (
 	"github.com/Nulliance/nullbin-cli/format"
 	"github.com/Nulliance/nullbin-cli/internal/fsutil"
 	"github.com/Nulliance/nullbin-cli/internal/tty"
+	"github.com/Nulliance/nullbin-cli/internal/ui"
 	"github.com/Nulliance/nullbin-cli/link"
 )
 
@@ -142,15 +143,20 @@ func (a *App) runRead(ctx context.Context, args []string) error {
 		}
 	}
 
+	sp := a.spinner(jsonOut)
+	defer sp.Stop()
+
 	var promptFn func(attempt int) ([]byte, error)
 	if len(prePassword) == 0 && (promptPassword || a.stdinIsTTY()) {
 		promptFn = func(attempt int) ([]byte, error) {
+			sp.Pause()
+			defer sp.Start("Decrypting and verifying…")
 			if attempt >= 5 {
 				return nil, &format.PasteError{Code: format.CodeWrongPassword, Message: "too many incorrect password attempts"}
 			}
 			label := "Password: "
 			if attempt > 0 {
-				label = "Incorrect password. Try again: "
+				label = a.errStyle().Red("Incorrect password.") + " Try again: "
 			}
 			return tty.PromptPassword(label, a.Stdin, a.Stderr)
 		}
@@ -167,6 +173,8 @@ func (a *App) runRead(ctx context.Context, args []string) error {
 	}
 	if !yes && (vl.Burn || vl.RecipientSecret != nil) {
 		readOpts.BeforeBurn = func(_ format.Prefix) error {
+			sp.Pause()
+			defer sp.Start("Fetching and decrypting…")
 			ok, cerr := tty.ConfirmBurn(a.Stdin, a.Stderr, vl.RecipientSecret != nil)
 			if cerr != nil {
 				return cerr
@@ -178,6 +186,7 @@ func (a *App) runRead(ctx context.Context, args []string) error {
 		}
 	}
 
+	sp.Start("Fetching paste…")
 	res, err := c.Read(ctx, vl, readOpts)
 	if err != nil {
 		return err
@@ -196,13 +205,20 @@ func (a *App) runRead(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		savedBytes, err = fsutil.SaveVerifiedStream(destPath, force, res.File)
+		total := res.Meta.Size
+		sp.Start("Decrypting attachment…")
+		src := &ui.CountingReader{R: res.File, Fn: func(n int64) {
+			sp.Progress("Decrypting attachment", n, total)
+		}}
+		savedBytes, err = fsutil.SaveVerifiedStream(destPath, force, src)
 		if err != nil {
 			return fmt.Errorf("saving attachment: %w", err)
 		}
 		savedPath = destPath
 	}
 
+	sp.Stop()
+	es := a.errStyle()
 	hasHidden := tty.HasHiddenChars(res.Meta.Text)
 
 	if jsonOut {
@@ -241,7 +257,7 @@ func (a *App) runRead(ctx context.Context, args []string) error {
 	}
 
 	if hasHidden && a.stdoutIsTTY() {
-		fmt.Fprintln(a.Stderr, "warning: paste text contains hidden, control, or bidirectional characters (possible Trojan Source)")
+		fmt.Fprintln(a.Stderr, es.Warn(), es.Yellow("paste text contains hidden, control, or bidirectional characters (possible Trojan Source)"))
 	}
 
 	if res.Meta.Text != "" {
@@ -249,7 +265,7 @@ func (a *App) runRead(ctx context.Context, args []string) error {
 		if a.stdoutIsTTY() && !rawOutput {
 			sanitized, modified := tty.SanitizeForTTY(outText)
 			if modified {
-				fmt.Fprintln(a.Stderr, "notice: terminal control/bidi sequences were escaped for TTY safety (use --raw to print unmodified bytes)")
+				fmt.Fprintln(a.Stderr, es.Info(), "terminal control/bidi sequences were escaped for TTY safety "+es.Dim("(use --raw to print unmodified bytes)"))
 			}
 			outText = sanitized
 		}
@@ -262,13 +278,13 @@ func (a *App) runRead(ctx context.Context, args []string) error {
 	}
 
 	if savedPath != "" {
-		fmt.Fprintf(a.Stderr, "Saved verified attachment (%d bytes) to %s\n", savedBytes, tty.SanitizeSingleLine(savedPath))
+		fmt.Fprintln(a.Stderr, es.Check(), "Saved verified attachment", es.Dim(fmt.Sprintf("(%d bytes)", savedBytes)), "to", es.Cyan(tty.SanitizeSingleLine(savedPath)))
 	}
 	if res.ReadsRemaining != nil {
 		if *res.ReadsRemaining == 0 {
-			fmt.Fprintln(a.Stderr, "Notice: no opens remaining on this link.")
+			fmt.Fprintln(a.Stderr, es.Warn(), es.Yellow("No opens remaining on this link."))
 		} else {
-			fmt.Fprintf(a.Stderr, "Notice: %d opens remaining.\n", *res.ReadsRemaining)
+			fmt.Fprintln(a.Stderr, es.Info(), fmt.Sprintf("%d opens remaining.", *res.ReadsRemaining))
 		}
 	}
 	return nil

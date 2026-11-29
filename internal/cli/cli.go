@@ -15,6 +15,7 @@ import (
 	"github.com/Nulliance/nullbin-cli/client"
 	"github.com/Nulliance/nullbin-cli/internal/config"
 	"github.com/Nulliance/nullbin-cli/internal/tty"
+	"github.com/Nulliance/nullbin-cli/internal/ui"
 )
 
 // BuildInfo carries version metadata injected at build time.
@@ -30,6 +31,7 @@ type App struct {
 	Stdout     io.Writer
 	StdoutFile *os.File // used to detect stdout TTY
 	Stderr     io.Writer
+	StderrFile *os.File // used to detect stderr TTY for spinners/colors
 	Getenv     func(string) string
 	ConfigPath string // optional override for tests
 	HTTPClient *http.Client
@@ -46,6 +48,7 @@ func NewApp(version string) *App {
 		Stdout:     os.Stdout,
 		StdoutFile: os.Stdout,
 		Stderr:     os.Stderr,
+		StderrFile: os.Stderr,
 		Getenv:     os.Getenv,
 	}
 }
@@ -66,6 +69,26 @@ func (a *App) stdinIsTTY() bool {
 
 func (a *App) stdoutIsTTY() bool {
 	return tty.IsTTY(a.StdoutFile)
+}
+
+// errStyle styles status output on stderr (plain unless stderr is a TTY).
+func (a *App) errStyle() ui.Style {
+	return ui.NewStyle(a.StderrFile, a.Getenv)
+}
+
+// outStyle styles result output on stdout (plain unless stdout is a TTY).
+func (a *App) outStyle() ui.Style {
+	return ui.NewStyle(a.StdoutFile, a.Getenv)
+}
+
+// spinner returns a stderr status spinner; a silent no-op off a TTY or when
+// quiet (e.g. --json) is requested.
+func (a *App) spinner(quiet bool) *ui.Spinner {
+	st := a.errStyle()
+	if quiet {
+		st = ui.Style{}
+	}
+	return ui.NewSpinner(a.Stderr, st)
 }
 
 func (a *App) loadConfig() (config.Config, error) {
@@ -134,34 +157,42 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintf(a.Stderr, "error: %s\n", tty.SanitizeSingleLine(err.Error()))
+		fmt.Fprintf(a.Stderr, "%s %s\n", a.errStyle().Red("error:"), tty.SanitizeSingleLine(err.Error()))
 		return 1
 	}
 	return 0
 }
 
 func (a *App) printRootUsage() {
-	fmt.Fprintf(a.Stderr, `nullbin-cli — zero-knowledge encrypted pastebin CLI
+	st := a.errStyle()
+	h := func(t string) string { return st.Bold(t) }
+	c := func(t string) string { return st.Cyan(t) }
+	fmt.Fprintf(a.Stderr, `%s %s
 
-Usage:
+%s
   nullbin-cli <command> [flags]
 
-Commands:
-  create       Encrypt locally and upload a new paste
-  read         Fetch, verify, and decrypt a paste
-  delete       Permanently delete a paste using its delete URL
-  recipients   List or revoke separate recipient links
-  version      Show CLI version (and server version with --server)
+%s
+  %s       Encrypt locally and upload a new paste
+  %s         Fetch, verify, and decrypt a paste
+  %s       Permanently delete a paste using its delete URL
+  %s   List or revoke separate recipient links
+  %s      Show CLI version (and server version with --server)
 
-Security notes:
+%s
   - No default public server is hardcoded. Pass --server, set NULLBIN_SERVER,
     or configure ~/.config/nullbin/config.json (mode 0600).
   - Passwords are never accepted as CLI flag values; use --password (TTY),
     --password-stdin, --password-fd, or --generate-password.
   - Use --url-stdin on read/delete/recipients to keep #keys out of argv.
 
-Run "nullbin-cli <command> --help" for command flags.
-`)
+Run %s for command flags.
+`,
+		st.Magenta(st.Bold("nullbin-cli")), st.Dim("— zero-knowledge encrypted pastebin CLI"),
+		h("Usage:"), h("Commands:"),
+		c("create"), c("read"), c("delete"), c("recipients"), c("version"),
+		h("Security notes:"),
+		st.Bold(`"nullbin-cli <command> --help"`))
 }
 
 func (a *App) writeJSON(v any) error {

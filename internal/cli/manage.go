@@ -49,7 +49,11 @@ func (a *App) runDelete(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.Delete(ctx, dl); err != nil {
+	sp := a.spinner(jsonOut)
+	sp.Start("Deleting paste…")
+	err = c.Delete(ctx, dl)
+	sp.Stop()
+	if err != nil {
 		return err
 	}
 
@@ -59,7 +63,8 @@ func (a *App) runDelete(ctx context.Context, args []string) error {
 			"deleted": true,
 		})
 	}
-	fmt.Fprintf(a.Stdout, "Deleted paste %s\n", dl.ID)
+	st := a.outStyle()
+	fmt.Fprintf(a.Stdout, "%s paste %s\n", st.Green("Deleted"), st.Bold(dl.ID))
 	return nil
 }
 
@@ -115,7 +120,10 @@ func (a *App) runRecipientsList(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	sp := a.spinner(jsonOut)
+	sp.Start("Fetching recipient links…")
 	list, err := c.ListRecipients(ctx, dl)
+	sp.Stop()
 	if err != nil {
 		return err
 	}
@@ -126,18 +134,19 @@ func (a *App) runRecipientsList(ctx context.Context, args []string) error {
 			"recipients": list,
 		})
 	}
+	st := a.outStyle()
 	for _, r := range list {
 		limitStr := "unlimited"
 		if r.MaxOpens != nil {
 			limitStr = strconv.Itoa(*r.MaxOpens)
 		}
-		status := "active"
+		status := st.Green("active")
 		if r.Revoked {
-			status = "revoked"
+			status = st.Red("revoked")
 		} else if r.MaxOpens != nil && r.Opens >= *r.MaxOpens {
-			status = "exhausted"
+			status = st.Yellow("exhausted")
 		}
-		fmt.Fprintf(a.Stdout, "index=%d (Link %d): opens=%d/%s status=%s\n", r.Index, r.Index+1, r.Opens, limitStr, status)
+		fmt.Fprintf(a.Stdout, "index=%d %s: opens=%d/%s status=%s\n", r.Index, st.Dim(fmt.Sprintf("(Link %d)", r.Index+1)), r.Opens, limitStr, status)
 	}
 	return nil
 }
@@ -197,7 +206,11 @@ func (a *App) runRecipientsRevoke(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.RevokeRecipient(ctx, dl, index); err != nil {
+	sp := a.spinner(jsonOut)
+	sp.Start("Revoking recipient link…")
+	err = c.RevokeRecipient(ctx, dl, index)
+	sp.Stop()
+	if err != nil {
 		return err
 	}
 
@@ -208,7 +221,8 @@ func (a *App) runRecipientsRevoke(ctx context.Context, args []string) error {
 			"revoked": true,
 		})
 	}
-	fmt.Fprintf(a.Stdout, "Revoked recipient %d on paste %s\n", index, dl.ID)
+	st := a.outStyle()
+	fmt.Fprintf(a.Stdout, "%s recipient %d on paste %s\n", st.Green("Revoked"), index, st.Bold(dl.ID))
 	return nil
 }
 
@@ -269,7 +283,10 @@ func (a *App) runVersion(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	sp := a.spinner(jsonOut)
+	sp.Start("Contacting server…")
 	info, err := c.ServerVersion(ctx)
+	sp.Stop()
 	if err != nil {
 		return err
 	}

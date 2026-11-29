@@ -146,6 +146,10 @@ type CreateOptions struct {
 	Recipients []RecipientSpec
 	Discussion bool
 	Password   []byte // optional; caller should zero after Create returns
+	// OnUpload, if set, is called with cumulative encrypted bytes uploaded
+	// and the total encrypted size: once before the first chunk, then after
+	// each chunk is accepted.
+	OnUpload func(uploaded, total int64)
 }
 
 // CreateResult contains the URLs and metadata returned after uploading and finalizing a paste.

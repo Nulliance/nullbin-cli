@@ -250,6 +250,9 @@ func (c *Client) Create(ctx context.Context, opts CreateOptions) (*CreateResult,
 	defer clear(chunkBuf)
 	chunkIndex := 0
 	var uploaded int64
+	if opts.OnUpload != nil {
+		opts.OnUpload(0, totalSize)
+	}
 	for {
 		n, rerr := io.ReadFull(encReader, chunkBuf)
 		if rerr != nil && rerr != io.EOF && rerr != io.ErrUnexpectedEOF {
@@ -261,6 +264,9 @@ func (c *Client) Create(ctx context.Context, opts CreateOptions) (*CreateResult,
 			}
 			uploaded += int64(n)
 			chunkIndex++
+			if opts.OnUpload != nil {
+				opts.OnUpload(uploaded, totalSize)
+			}
 		}
 		if rerr == io.EOF || rerr == io.ErrUnexpectedEOF {
 			break

@@ -15,6 +15,7 @@ import (
 	"github.com/Nulliance/nullbin-cli/format"
 	"github.com/Nulliance/nullbin-cli/internal/fsutil"
 	"github.com/Nulliance/nullbin-cli/internal/tty"
+	"github.com/Nulliance/nullbin-cli/internal/ui"
 )
 
 func (a *App) runCreate(ctx context.Context, args []string) error {
@@ -202,10 +203,25 @@ func (a *App) runCreate(ctx context.Context, args []string) error {
 		createOpts.MaxReads = 0
 	}
 
+	sp := a.spinner(jsonOut)
+	if len(password) > 0 {
+		sp.Start("Deriving key and encrypting locally…")
+	} else {
+		sp.Start("Encrypting locally…")
+	}
+	createOpts.OnUpload = func(done, total int64) {
+		if done >= total {
+			sp.Update("Finalizing upload…")
+			return
+		}
+		sp.Progress("Uploading", done, total)
+	}
 	res, err := c.Create(ctx, createOpts)
 	if err != nil {
+		sp.Stop()
 		return err
 	}
+	sp.Success(fmt.Sprintf("Encrypted and uploaded %s", ui.HumanBytes(res.TotalSize)))
 
 	if jsonOut {
 		generatedPW := ""
@@ -222,21 +238,30 @@ func (a *App) runCreate(ctx context.Context, args []string) error {
 		return a.writeJSON(out)
 	}
 
+	st := a.outStyle()
+	label := func(t string) string { return st.Bold(fmt.Sprintf("%-12s", t)) }
 	if len(res.RecipientURLs) > 0 {
 		for i, u := range res.RecipientURLs {
-			fmt.Fprintf(a.Stdout, "Recipient %d: %s\n", i+1, u)
+			fmt.Fprintf(a.Stdout, "%s%s\n", st.Bold(fmt.Sprintf("Recipient %d: ", i+1)), st.Cyan(u))
 		}
 	} else {
-		fmt.Fprintf(a.Stdout, "View URL:   %s\n", res.ViewURL)
+		fmt.Fprintf(a.Stdout, "%s%s\n", label("View URL:"), st.Cyan(res.ViewURL))
 	}
-	fmt.Fprintf(a.Stdout, "Delete URL: %s\n", res.DeleteURL)
+	fmt.Fprintf(a.Stdout, "%s%s\n", label("Delete URL:"), st.Yellow(res.DeleteURL))
 	if generatePassword && len(password) > 0 {
-		_, _ = io.WriteString(a.Stdout, "Password:   ")
+		_, _ = io.WriteString(a.Stdout, label("Password:"))
+		if st.Enabled() {
+			_, _ = io.WriteString(a.Stdout, "\x1b[1;32m")
+		}
 		_, _ = a.Stdout.Write(password)
+		if st.Enabled() {
+			_, _ = io.WriteString(a.Stdout, "\x1b[0m")
+		}
 		_, _ = io.WriteString(a.Stdout, "\n")
 	}
 	if !res.ExpiresAt.IsZero() {
-		fmt.Fprintf(a.Stderr, "Expires at %s (%d encrypted bytes)\n", res.ExpiresAt.UTC().Format("2006-01-02 15:04:05 UTC"), res.TotalSize)
+		es := a.errStyle()
+		fmt.Fprintln(a.Stderr, es.Dim(fmt.Sprintf("Expires at %s (%d encrypted bytes)", res.ExpiresAt.UTC().Format("2006-01-02 15:04:05 UTC"), res.TotalSize)))
 	}
 	return nil
 }
