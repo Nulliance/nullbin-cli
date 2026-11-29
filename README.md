@@ -39,7 +39,7 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 ### 2. Install with Go
 
-Installs the latest published release from source (Go 1.25+):
+Installs the latest published release from source (Go 1.26+):
 
 ```bash
 go install github.com/Nulliance/nullbin-cli/cmd/nullbin-cli@latest
