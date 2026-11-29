@@ -16,6 +16,7 @@ For hosting a server, protocol specifications, and paste limits, see [`Nulliance
 | Embed Nullbin in a Go app | [Go library](#go-library) |
 | Review CLI security guarantees | [CLI safety](#cli-safety) and [THREAT_MODEL.md](THREAT_MODEL.md) |
 | Look up every command flag | [Flag reference](#flag-reference) |
+| Host a server, use the web app or Null Chat, or read the protocol | [`Nulliance/nullbin-server`](https://github.com/Nulliance/nullbin-server) |
 | Report a security problem | [SECURITY.md](SECURITY.md) |
 | Contribute or cut a release | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | See the license | [AGPL-3.0-only](LICENSE) |
