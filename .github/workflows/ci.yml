@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: "1.27.4"
+  GO_VERSION: "1.27.5"
   STATICCHECK_VERSION: "v0.8.2"
   GOVULNCHECK_VERSION: "v1.9.0"
   GITLEAKS_VERSION: "8.30.1"
