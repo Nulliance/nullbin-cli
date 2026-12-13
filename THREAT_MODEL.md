@@ -28,7 +28,7 @@ In Nullbin's browser threat model, **R1 (Malicious frontend JavaScript)** is the
   - `--password` is strictly a boolean flag; `nullbin-cli` **never** accepts a plaintext password in `argv` and rejects unexpected positional arguments on `create`.
   - Passwords are read only from an interactive TTY with echo disabled (`golang.org/x/term`), `--password-stdin`, `--password-fd <N>`, or generated locally with `--generate-password`.
   - `read`, `delete`, `recipients list`, and `recipients revoke` support `--url-stdin` so `#key` and `#d.<token>` never enter `argv`.
-  - Secrets, keys, passwords, and capability tokens are never included in error messages or logs.
+  - The CLI keeps secrets out of its own error messages. Successful commands intentionally print links, generated passwords, or plaintext, including in `--json` mode. Keep this output out of logs, terminal recordings, and hosted agent sessions.
 
 ### 3.2 Process & Memory Hygiene
 - **Threat:** Key material or passwords lingering in heap buffers, read-ahead buffers, core dumps, or exposed to same-user debuggers.
