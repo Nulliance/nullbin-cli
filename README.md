@@ -106,6 +106,8 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -buildid= -X main.version=v0.1.
 
 Add `--json` to any command for machine-readable output on stdout (prompts and notices go to stderr).
 
+**Keep output private.** Terminal and `--json` output can include full paste links with decryption keys, delete links, generated passwords, and decrypted text. Don’t send this output to hosted agents or write it to logs.
+
 ### Passing passwords and URLs safely
 
 `--password` never takes a value on the command line (so passwords never leak in `ps` or shell history):
